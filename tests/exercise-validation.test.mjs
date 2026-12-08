@@ -27,7 +27,7 @@ function completedFixture() {
   write(root, 'octofit-tracker/backend/tests/data.contract.test.ts', `it('seeds representative data idempotently and preserves a sentinel', async () => { await seed(); await seed(); expect(sentinel).toBeDefined(); });`);
   write(root, 'octofit-tracker/backend/src/services/octofitService.ts', `export async function createActivity() { throw new HttpError(BAD_REQUEST); }\nexport async function getLeaderboard() { return []; }\nexport async function suggestWorkouts() { return []; }\nconst fields = ['points', 'minutes'];\n`);
   for (const [component, route] of [['Activities', 'activities'], ['Teams', 'teams'], ['Leaderboard', 'leaderboard'], ['Workouts', 'workouts/suggestions/mona%40example.com']]) {
-    write(root, `octofit-tracker/frontend/src/components/${component}.tsx`, `import { getJson } from '../api/client.js';\nexport async function load${component}() { return getJson<unknown>('/api/${route}'); }\n`);
+    write(root,  `octofit-tracker/frontend/src/components/${component}.tsx`, `import { getJson } from '../api/client.js';\nexport async function load${component}() { return getJson<unknown>('/api/${route}'); }\n`);
   }
   write(root, 'octofit-tracker/frontend/src/completed-contract.tsx', `const base = import.meta.env.VITE_API_BASE_URL ?? 'http://localhost:8000'; const paths = ['/api/activities', '/api/teams', '/api/leaderboard', '/api/workouts/suggestions/']; const states = ['role="status"', 'role="alert"', 'No activities']; export { base, paths, states };`);
   return root;
