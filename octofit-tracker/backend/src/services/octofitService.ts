@@ -32,6 +32,9 @@ export async function createActivity(input: unknown) {
   if (!user || !team) {
     throw Object.assign(new Error('User or team not found'), { status: 404 });
   }
+  if (!user.team || user.team.toString() !== team._id.toString()) {
+    throw Object.assign(new Error('User is not a member of the team'), { status: 400 });
+  }
   return Activity.create({
     user: user._id,
     team: team._id,
@@ -63,8 +66,19 @@ export async function createTeam(input: unknown) {
       throw Object.assign(new Error('Invalid team members'), { status: 400 });
     }
     memberIds = members.map((member) => new mongoose.Types.ObjectId(member));
+    const existingMembers = await User.find({ _id: { $in: memberIds } }).select('_id').lean();
+    if (existingMembers.length !== memberIds.length) {
+      throw Object.assign(new Error('One or more team members not found'), { status: 404 });
+    }
   }
-  return Team.create({ name: name.trim(), mascot: mascot.trim(), members: memberIds });
+  const team = await Team.create({ name: name.trim(), mascot: mascot.trim(), members: memberIds });
+  if (memberIds.length > 0) {
+    await Promise.all([
+      User.updateMany({ _id: { $in: memberIds } }, { $set: { team: team._id } }),
+      Team.updateMany({ _id: { $ne: team._id } }, { $pull: { members: { $in: memberIds } } }),
+    ]);
+  }
+  return team;
 }
 
 export async function getLeaderboard() {
@@ -74,11 +88,22 @@ export async function getLeaderboard() {
   ]);
   const teams = await Team.find({ _id: { $in: totals.map((entry) => entry._id) } }).lean();
   const teamNames = new Map(teams.map((team) => [team._id.toString(), team.name]));
-  return totals.map((entry, index) => ({
-    teamName: teamNames.get(entry._id.toString()) ?? 'Unknown team',
-    totalPoints: entry.totalPoints,
-    rank: index + 1,
-  }));
+  const ranked = totals
+    .map((entry) => ({
+      teamName: teamNames.get(entry._id.toString()) ?? 'Unknown team',
+      totalPoints: entry.totalPoints,
+      rank: 0,
+    }))
+    .sort((a, b) => b.totalPoints - a.totalPoints || a.teamName.localeCompare(b.teamName));
+  let previousPoints: number | undefined;
+  let previousRank = 0;
+  return ranked.map((entry, index) => {
+    if (entry.totalPoints !== previousPoints) {
+      previousRank = index + 1;
+      previousPoints = entry.totalPoints;
+    }
+    return { ...entry, rank: previousRank };
+  });
 }
 
 export async function suggestWorkouts(userEmail: string) {
